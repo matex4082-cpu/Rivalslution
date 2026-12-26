@@ -5,7 +5,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-class App : Form
+class App : Cristal
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct DEVMODE
@@ -27,17 +27,16 @@ class App : Form
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint key);
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     const int CDS_TEST = 2, CDS_FULLSCREEN = 4;
 
-    ComboBox lista = new ComboBox();
-    Button boton = new Button();
-    Label estado = new Label();
     Timer reloj = new Timer();
+    Boton principal;
+    Size elegida;
     bool activo, estirado;
+    string estado = "Elige una resolución y activa.";
 
-    static DEVMODE Nuevo()
+    static DEVMODE NuevoModo()
     {
         DEVMODE m = new DEVMODE();
         m.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
@@ -46,66 +45,60 @@ class App : Form
 
     App()
     {
-        Text = "Rivalslution";
-        ClientSize = new Size(360, 210);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(24, 24, 28);
-        ForeColor = Color.White;
-        Font = new Font("Segoe UI", 10);
-        AutoScaleDimensions = new SizeF(96, 96);
-        AutoScaleMode = AutoScaleMode.Dpi;
-
-        Controls.Add(new Label { Text = "Resolución:", Left = 20, Top = 22, Width = 95 });
-        lista.SetBounds(120, 19, 220, 28);
-        lista.DropDownStyle = ComboBoxStyle.DropDownList;
-
-        // Resoluciones que admite el monitor
+        Montar("Rivalslution", 420, 500);
         Rectangle nat = Screen.PrimaryScreen.Bounds;
-        double aspecto = (double)nat.Width / nat.Height;
-        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-        List<string> vistas = new List<string>();
-        DEVMODE m = Nuevo();
+        List<Size> hay = new List<Size>();
+        DEVMODE m = NuevoModo();
         for (int i = 0; EnumDisplaySettings(null, i, ref m); i++)
-        {
-            string r = m.dmPelsWidth + " x " + m.dmPelsHeight;
-            int extra = (int)Math.Round((aspecto * m.dmPelsHeight / m.dmPelsWidth - 1) * 100);
-            r += extra > 1 ? "   (+" + extra + "% ancho)" : "   (no ensancha)";
-            if (m.dmPelsWidth >= 800 && m.dmPelsHeight >= 600 && !vistas.Contains(r)) vistas.Add(r);
-        }
-        foreach (string r in vistas) lista.Items.Add(r);
-        foreach (string p in new string[] { "1440 x 1080 ", "1280 x 960 ", "960 x 720 ", "1024 x 768 " })
-        {
-            string hallada = vistas.Find(delegate(string v) { return v.StartsWith(p); });
-            if (hallada != null) { lista.SelectedItem = hallada; break; }
-        }
-        if (lista.SelectedIndex < 0 && lista.Items.Count > 0) lista.SelectedIndex = 0;
+            hay.Add(new Size(m.dmPelsWidth, m.dmPelsHeight));
 
-        boton.SetBounds(20, 65, 320, 45);
-        boton.Text = "ACTIVAR";
-        boton.FlatStyle = FlatStyle.Flat;
-        boton.BackColor = Color.FromArgb(0, 120, 215);
-        boton.Click += delegate
+        int[,] pref = { {1440,1080}, {1280,960}, {960,720}, {1280,1024}, {1024,768}, {800,600}, {1680,1050}, {1280,720} };
+        int n = 0;
+        for (int i = 0; i < pref.GetLength(0) && n < 6; i++)
         {
+            Size r = new Size(pref[i,0], pref[i,1]);
+            if (!hay.Contains(r)) continue;
+            Boton b = Nuevo(30 + (n % 2) * 185, 130 + (n / 2) * 66, 175, 54, r.Width + " × " + r.Height);
+            int extra = (int)Math.Round(((double)nat.Width / nat.Height * r.Height / r.Width - 1) * 100);
+            b.Sub = extra > 1 ? "+" + extra + "% de ancho" : "no ensancha";
+            b.Click = delegate
+            {
+                if (activo) { estado = "Desactiva antes de cambiar."; return; }
+                foreach (Boton o in botones) o.Elegido = false;
+                b.Elegido = true;
+                elegida = r;
+            };
+            if (n == 0) { b.Elegido = true; elegida = r; }
+            n++;
+        }
+
+        principal = Nuevo(60, 350, 300, 54, "ACTIVAR");
+        principal.Principal = true;
+        principal.Click = delegate
+        {
+            if (elegida.IsEmpty) { estado = "No hay resoluciones disponibles."; return; }
             activo = !activo;
-            boton.Text = activo ? "DESACTIVAR" : "ACTIVAR";
-            lista.Enabled = !activo;
-            if (activo) estado.Text = "Esperando a Roblox. Ábrelo y pulsa F11.";
-            else { Normal(); estado.Text = "Desactivado."; }
+            principal.Texto = activo ? "DESACTIVAR" : "ACTIVAR";
+            if (activo) estado = "Esperando a Roblox. Pulsa F11 en el juego.";
+            else { Normal(); estado = "Desactivado."; }
         };
-
-        estado.SetBounds(20, 125, 320, 45);
-        estado.Text = "Desactivado.";
-        Controls.Add(new Label { Text = "Emergencia: Ctrl + Alt + R", Left = 20, Top = 178, Width = 320, ForeColor = Color.Gray });
-        Controls.Add(lista);
-        Controls.Add(boton);
-        Controls.Add(estado);
 
         reloj.Interval = 700;
         reloj.Tick += Vigilar;
         reloj.Start();
         FormClosed += delegate { Normal(); };
+    }
+
+    protected override void Dibujar(Graphics g, float w, float h)
+    {
+        Texto(g, "Rivalslution", 30, true, new RectangleF(0, 48, w, 42), 255);
+        Texto(g, "Resolución estirada para Rivals", 13, false, new RectangleF(0, 90, w, 22), 180);
+        Vidrio(g, new RectangleF(30, 420, w - 60, 46), 18, 18);
+        float pulso = activo ? (float)(Math.Sin(t * 4) + 1) / 2 : 0;
+        using (SolidBrush b = new SolidBrush(activo ? Color.FromArgb(90, 255, 160) : Color.Gray))
+            g.FillEllipse(b, 42 - pulso * 2, 438 - pulso * 2, 10 + pulso * 4, 10 + pulso * 4);
+        Texto(g, estado, 12, false, new RectangleF(58, 420, w - 92, 46), 230);
+        Texto(g, "Emergencia: Ctrl + Alt + R", 11, false, new RectangleF(0, 472, w, 20), 130);
     }
 
     bool RobloxDelante()
@@ -125,15 +118,14 @@ class App : Form
         if (!activo) return;
         bool delante = RobloxDelante();
         if (delante && !estirado) Estirar();
-        else if (!delante && estirado) { Normal(); estado.Text = "Esperando a Roblox."; }
+        else if (!delante && estirado) { Normal(); estado = "Esperando a Roblox."; }
     }
 
     void Estirar()
     {
-        string[] p = ((string)lista.SelectedItem).Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-        DEVMODE m = Nuevo();
-        m.dmPelsWidth = int.Parse(p[0]);
-        m.dmPelsHeight = int.Parse(p[2]);
+        DEVMODE m = NuevoModo();
+        m.dmPelsWidth = elegida.Width;
+        m.dmPelsHeight = elegida.Height;
         m.dmDisplayFixedOutput = 1;                 // 1 = estirar, sin barras
         m.dmFields = 0x80000 | 0x100000 | 0x20000000;
 
@@ -143,14 +135,13 @@ class App : Form
         if (ChangeDisplaySettingsEx(null, ref m, IntPtr.Zero, CDS_FULLSCREEN, IntPtr.Zero) == 0)
         {
             estirado = true;
-            estado.Text = forzado ? "Estirado activo." : "Activo. Si ves barras negras, pon el escalado de Intel en pantalla completa.";
+            estado = forzado ? "Estirado activo." : "Activo. Si ves barras negras, pon el escalado de Intel en pantalla completa.";
         }
         else
         {
             activo = false;
-            boton.Text = "ACTIVAR";
-            lista.Enabled = true;
-            estado.Text = "Windows rechazó esa resolución. Elige otra.";
+            principal.Texto = "ACTIVAR";
+            estado = "Windows rechazó esa resolución. Elige otra.";
         }
     }
 
@@ -171,7 +162,7 @@ class App : Form
     {
         if (m.Msg == 0x312)   // atajo de emergencia
         {
-            if (activo) boton.PerformClick();
+            if (activo) principal.Click();
 
             Restaurar(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
             estirado = false;
@@ -182,8 +173,7 @@ class App : Form
     [STAThread]
     static void Main()
     {
-        SetProcessDPIAware();
-        Application.EnableVisualStyles();
+        Preparar();
         Application.Run(new App());
     }
 }
