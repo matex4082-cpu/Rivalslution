@@ -9,8 +9,8 @@ using System.Windows.Forms;
 class Boton
 {
     public RectangleF R;
-    public string Texto, Sub;
-    public bool Elegido, Principal;
+    public string Texto, Sub = null;
+    public bool Elegido = false, Principal, Lista = false;
     public float Brillo;          // animación al pasar el ratón
     public Action Click;
 }
@@ -26,6 +26,24 @@ class Cristal : Form
     protected float k = 1, t;
     Timer anim = new Timer();
     Point raton;
+    protected RectangleF vista;          // zona que se desliza
+    protected float desliz, destino, maximo;
+    float inicioY, inicioDestino;
+    bool pulsado, arrastrando;
+
+    RectangleF Zona(Boton b)
+    {
+        RectangleF r = b.R;
+        if (b.Lista) r.Y -= desliz;
+        return r;
+    }
+
+    bool Encima(Boton b, PointF p)
+    {
+        return Zona(b).Contains(p) && (!b.Lista || vista.Contains(p));
+    }
+
+    void Mover(float y) { destino = Math.Max(0, Math.Min(maximo, y)); }
 
     public static void Preparar()
     {
@@ -54,8 +72,9 @@ class Cristal : Form
             if (WindowState == FormWindowState.Minimized) return;
             t += 0.033f;
             if (Opacity < 1) Opacity += 0.08;
+            desliz += (destino - desliz) * 0.3f;
             foreach (Boton b in botones)
-                b.Brillo += ((b.R.Contains(raton) ? 1f : 0f) - b.Brillo) * 0.25f;
+                b.Brillo += ((Encima(b, raton) ? 1f : 0f) - b.Brillo) * 0.25f;
             Invalidate();
         };
         anim.Start();
@@ -141,7 +160,9 @@ class Cristal : Form
         Dibujar(g, w, h);
         foreach (Boton b in botones)
         {
-            RectangleF r = b.R;
+            RectangleF r = Zona(b);
+            g.ResetClip();
+            if (b.Lista) g.SetClip(vista);
             r.Inflate(b.Brillo * 2, b.Brillo * 2);
             Vidrio(g, r, b.Principal ? r.Height / 2 : 14, (b.Elegido ? 110 : b.Principal ? 70 : 25) + (int)(b.Brillo * 40));
             if (b.Sub == null) Texto(g, b.Texto, b.Principal ? 17 : 15, true, r, 255);
@@ -151,22 +172,47 @@ class Cristal : Form
                 Texto(g, b.Sub, 11, false, new RectangleF(r.X, r.Y + 28, r.Width, 18), 190);
             }
         }
+        g.ResetClip();
+        if (maximo > 0)
+        {
+            float alto = vista.Height * vista.Height / (vista.Height + maximo);
+            Vidrio(g, new RectangleF(vista.Right + 8, vista.Y + (vista.Height - alto) * desliz / maximo, 5, alto), 3, 150);
+        }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         raton = new Point((int)(e.X / k), (int)(e.Y / k));
-        Cursor = botones.Exists(delegate(Boton b) { return b.R.Contains(raton); }) ? Cursors.Hand : Cursors.Default;
+        if (pulsado)
+        {
+            if (Math.Abs(e.Y / k - inicioY) > 6) arrastrando = true;
+            if (arrastrando) Mover(inicioDestino + inicioY - e.Y / k);
+        }
+        Cursor = botones.Exists(delegate(Boton b) { return Encima(b, raton); }) ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseLeave(EventArgs e) { raton = new Point(-99, -99); }
+
+    protected override void OnMouseWheel(MouseEventArgs e) { Mover(destino - e.Delta / 120f * 66); }
+
+    Boton En(PointF m) { return botones.Find(delegate(Boton x) { return Encima(x, m); }); }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left) return;
         PointF m = new PointF(e.X / k, e.Y / k);
-        Boton b = botones.Find(delegate(Boton x) { return x.R.Contains(m); });
+        if (vista.Contains(m)) { pulsado = true; arrastrando = false; inicioY = m.Y; inicioDestino = destino; return; }
+        Boton b = En(m);
         if (b != null) { if (b.Click != null) b.Click(); }
         else { ReleaseCapture(); SendMessage(Handle, 0xA1, 2, 0); }   // arrastrar
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (!pulsado) return;
+        pulsado = false;
+        if (arrastrando) return;
+        Boton b = En(new PointF(e.X / k, e.Y / k));
+        if (b != null && b.Click != null) b.Click();
     }
 }
