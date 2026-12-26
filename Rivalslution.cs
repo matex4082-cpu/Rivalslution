@@ -34,7 +34,7 @@ class App : Cristal
     Boton principal, cAncho, cAlto, foco;
     List<Size> puestas = new List<Size>();
     Size elegida;
-    bool activo, estirado;
+    bool activo, estirado, pendiente;
     string estado = "Elige una resolución y activa.";
 
     static DEVMODE NuevoModo()
@@ -55,6 +55,14 @@ class App : Cristal
             Size r = new Size(m.dmPelsWidth, m.dmPelsHeight);
             if (r.Width >= 800 && r.Height >= 600 && !hay.Contains(r)) hay.Add(r);
         }
+        Size guardada = Size.Empty;
+        using (var reg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Rivalslution"))
+            if (reg != null) guardada = new Size((int)reg.GetValue("Ancho", 0), (int)reg.GetValue("Alto", 0));
+        if (guardada.Width > 0 && guardada.Height > 0 && !hay.Contains(guardada)) hay.Add(guardada);
+        Size propia = Size.Empty;
+        using (var reg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Rivalslution"))
+            if (reg != null) propia = new Size((int)reg.GetValue("CustomAncho", 0), (int)reg.GetValue("CustomAlto", 0));
+        if (propia.Width > 0 && propia.Height > 0 && !hay.Contains(propia)) hay.Add(propia);
         // primero las que más ensanchan
         hay.Sort(delegate(Size x, Size y)
         {
@@ -63,12 +71,14 @@ class App : Cristal
         });
         foreach (Size r in hay) Anadir(r);
         foreach (Size p in new Size[] { new Size(1440, 1080), new Size(1280, 960), new Size(960, 720) })
+            if (guardada.Width > 0 && guardada.Height > 0) { Elegir(guardada); break; }
+            else
             if (hay.Contains(p)) { Elegir(p); break; }
         if (elegida.IsEmpty && hay.Count > 0) Elegir(hay[0]);
-        destino = 0;
 
         cAncho = Nuevo(30, 334, 120, 42, "Ancho");
         cAlto = Nuevo(176, 334, 120, 42, "Alto");
+        if (propia.Width > 0) { cAncho.Texto = propia.Width.ToString(); cAlto.Texto = propia.Height.ToString(); }
         cAncho.Click = delegate { Enfocar(cAncho); };
         cAlto.Click = delegate { Enfocar(cAlto); };
         Nuevo(310, 334, 80, 42, "USAR").Click = Personalizada;
@@ -78,6 +88,11 @@ class App : Cristal
         principal.Click = delegate
         {
             if (elegida.IsEmpty) { estado = "No hay resoluciones disponibles."; return; }
+            if (!activo && pendiente)
+            {
+                Personalizada();
+                if (pendiente) return;
+            }
             activo = !activo;
             principal.Texto = activo ? "DESACTIVAR" : "ACTIVAR";
             if (activo) estado = "Esperando a Roblox. Pulsa F11 en el juego.";
@@ -99,7 +114,7 @@ class App : Cristal
         Rectangle nat = Screen.PrimaryScreen.Bounds;
         int extra = (int)Math.Round(((double)nat.Width / nat.Height * r.Height / r.Width - 1) * 100);
         b.Sub = extra > 1 ? "+" + extra + "% de ancho" : "no ensancha";
-        b.Click = delegate { Elegir(r); };
+        b.Click = delegate { pendiente = false; Elegir(r); };
         maximo = Math.Max(0, (puestas.Count + 1) / 2 * 66 - 6 - vista.Height);
     }
 
@@ -107,6 +122,11 @@ class App : Cristal
     {
         if (activo) { estado = "Desactiva antes de cambiar."; return; }
         elegida = r;
+        using (var reg = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Rivalslution"))
+        {
+            reg.SetValue("Ancho", r.Width);
+            reg.SetValue("Alto", r.Height);
+        }
         int i = puestas.IndexOf(r);
         foreach (Boton o in botones) if (o.Lista) o.Elegido = o.Texto == r.Width + " × " + r.Height;
         destino = Math.Max(0, Math.Min(maximo, i / 2 * 66 - 66));
@@ -128,6 +148,7 @@ class App : Cristal
         if (foco == null) return;
         int n;
         if (!int.TryParse(foco.Texto, out n)) foco.Texto = "";
+        pendiente = true;
         if (char.IsDigit(e.KeyChar) && foco.Texto.Length < 4) foco.Texto += e.KeyChar;
         else if (e.KeyChar == (char)8 && foco.Texto.Length > 0) foco.Texto = foco.Texto.Substring(0, foco.Texto.Length - 1);
     }
@@ -153,6 +174,12 @@ class App : Cristal
         Size r = new Size(an, al);
         if (!puestas.Contains(r)) Anadir(r);
         Elegir(r);
+        pendiente = false;
+        using (var reg = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Rivalslution"))
+        {
+            reg.SetValue("CustomAncho", an);
+            reg.SetValue("CustomAlto", al);
+        }
     }
 
     protected override void Dibujar(Graphics g, float w, float h)
