@@ -17,7 +17,7 @@ El instalador no está firmado, así que Windows puede mostrar un aviso de Smart
 Si ves barras negras, activa el escalado a pantalla completa en el panel de tu gráfica.
 
 ## Compilar
-Ejecuta `compilar.bat`. Para el instalador, abre `instalador.nsi` con [NSIS](https://nsis.sourceforge.io) y cambia la ruta de `OutFile`.
+Ejecuta `compilar.bat`: genera el programa y el instalador.
 
 ## Aviso
 No modifica Roblox: solo cambia la resolución de Windows.
