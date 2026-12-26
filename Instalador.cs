@@ -77,6 +77,7 @@ class Instalador : Cristal
     void Quitar()
     {
         File.Delete(Path.Combine(carpeta, "Rivalslution.exe"));
+        File.Delete(Path.Combine(carpeta, "Rivalslution.exe.old"));
         File.Delete(Acceso(Environment.SpecialFolder.DesktopDirectory));
         File.Delete(Acceso(Environment.SpecialFolder.Programs));
         Registry.CurrentUser.DeleteSubKey(CLAVE, false);
