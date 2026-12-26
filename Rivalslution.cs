@@ -34,7 +34,7 @@ class App : Cristal
     Boton principal, cAncho, cAlto, foco;
     List<Size> puestas = new List<Size>();
     Size elegida;
-    bool activo, estirado, pendiente;
+    bool activo, estirado, pendiente;    // pendiente: custom escrita sin pulsar USAR
     string estado = "Elige una resolución y activa.";
 
     static DEVMODE NuevoModo()
@@ -47,6 +47,7 @@ class App : Cristal
     App()
     {
         Montar("Rivalslution", 420, 540);
+        Actualizador.Buscar("matex4082-cpu/Rivalslution", "Rivalslution_Portable.exe", "1.4", delegate(string s) { noticia = s; });
         vista = new RectangleF(28, 122, 364, 198);
         List<Size> hay = new List<Size>();
         DEVMODE m = NuevoModo();
@@ -59,7 +60,7 @@ class App : Cristal
         using (var reg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Rivalslution"))
             if (reg != null) guardada = new Size((int)reg.GetValue("Ancho", 0), (int)reg.GetValue("Alto", 0));
         if (guardada.Width > 0 && guardada.Height > 0 && !hay.Contains(guardada)) hay.Add(guardada);
-        Size propia = Size.Empty;
+        Size propia = Size.Empty;           // la última custom, aunque luego elijas otra
         using (var reg = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Rivalslution"))
             if (reg != null) propia = new Size((int)reg.GetValue("CustomAncho", 0), (int)reg.GetValue("CustomAlto", 0));
         if (propia.Width > 0 && propia.Height > 0 && !hay.Contains(propia)) hay.Add(propia);
@@ -91,7 +92,7 @@ class App : Cristal
             if (!activo && pendiente)
             {
                 Personalizada();
-                if (pendiente) return;
+                if (pendiente) return;       // no se pudo usar: el aviso ya lo explica
             }
             activo = !activo;
             principal.Texto = activo ? "DESACTIVAR" : "ACTIVAR";
