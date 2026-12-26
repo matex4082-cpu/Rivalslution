@@ -26,6 +26,7 @@ class Cristal : Form
     protected float k = 1, t;
     Timer anim = new Timer();
     Point raton;
+    protected string noticia = "";
     protected RectangleF vista;          // zona que se desliza
     protected float desliz, destino, maximo;
     float inicioY, inicioDestino;
@@ -158,6 +159,7 @@ class Cristal : Form
         Burbuja(g, w * .3f + (float)Math.Sin(t * .6 + 2) * 90, h * .9f, 200, Color.FromArgb(190, 255, 70, 160));
         Vidrio(g, new RectangleF(1, 1, w - 3, h - 3), 27, 8);
         Dibujar(g, w, h);
+        Texto(g, noticia, 11, true, new RectangleF(20, 16, w - 110, 24), 230);
         foreach (Boton b in botones)
         {
             RectangleF r = Zona(b);
