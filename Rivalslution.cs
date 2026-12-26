@@ -31,7 +31,8 @@ class App : Cristal
     const int CDS_TEST = 2, CDS_FULLSCREEN = 4;
 
     Timer reloj = new Timer();
-    Boton principal;
+    Boton principal, cAncho, cAlto, foco;
+    List<Size> puestas = new List<Size>();
     Size elegida;
     bool activo, estirado;
     string estado = "Elige una resolución y activa.";
@@ -45,34 +46,34 @@ class App : Cristal
 
     App()
     {
-        Montar("Rivalslution", 420, 500);
-        Rectangle nat = Screen.PrimaryScreen.Bounds;
+        Montar("Rivalslution", 420, 540);
+        vista = new RectangleF(28, 122, 364, 198);
         List<Size> hay = new List<Size>();
         DEVMODE m = NuevoModo();
         for (int i = 0; EnumDisplaySettings(null, i, ref m); i++)
-            hay.Add(new Size(m.dmPelsWidth, m.dmPelsHeight));
-
-        int[,] pref = { {1440,1080}, {1280,960}, {960,720}, {1280,1024}, {1024,768}, {800,600}, {1680,1050}, {1280,720} };
-        int n = 0;
-        for (int i = 0; i < pref.GetLength(0) && n < 6; i++)
         {
-            Size r = new Size(pref[i,0], pref[i,1]);
-            if (!hay.Contains(r)) continue;
-            Boton b = Nuevo(30 + (n % 2) * 185, 130 + (n / 2) * 66, 175, 54, r.Width + " × " + r.Height);
-            int extra = (int)Math.Round(((double)nat.Width / nat.Height * r.Height / r.Width - 1) * 100);
-            b.Sub = extra > 1 ? "+" + extra + "% de ancho" : "no ensancha";
-            b.Click = delegate
-            {
-                if (activo) { estado = "Desactiva antes de cambiar."; return; }
-                foreach (Boton o in botones) o.Elegido = false;
-                b.Elegido = true;
-                elegida = r;
-            };
-            if (n == 0) { b.Elegido = true; elegida = r; }
-            n++;
+            Size r = new Size(m.dmPelsWidth, m.dmPelsHeight);
+            if (r.Width >= 800 && r.Height >= 600 && !hay.Contains(r)) hay.Add(r);
         }
+        // primero las que más ensanchan
+        hay.Sort(delegate(Size x, Size y)
+        {
+            int c = ((double)x.Width / x.Height).CompareTo((double)y.Width / y.Height);
+            return c != 0 ? c : y.Width.CompareTo(x.Width);
+        });
+        foreach (Size r in hay) Anadir(r);
+        foreach (Size p in new Size[] { new Size(1440, 1080), new Size(1280, 960), new Size(960, 720) })
+            if (hay.Contains(p)) { Elegir(p); break; }
+        if (elegida.IsEmpty && hay.Count > 0) Elegir(hay[0]);
+        destino = 0;
 
-        principal = Nuevo(60, 350, 300, 54, "ACTIVAR");
+        cAncho = Nuevo(30, 334, 120, 42, "Ancho");
+        cAlto = Nuevo(176, 334, 120, 42, "Alto");
+        cAncho.Click = delegate { Enfocar(cAncho); };
+        cAlto.Click = delegate { Enfocar(cAlto); };
+        Nuevo(310, 334, 80, 42, "USAR").Click = Personalizada;
+
+        principal = Nuevo(60, 390, 300, 54, "ACTIVAR");
         principal.Principal = true;
         principal.Click = delegate
         {
@@ -89,16 +90,82 @@ class App : Cristal
         FormClosed += delegate { Normal(); };
     }
 
+    void Anadir(Size r)
+    {
+        int n = puestas.Count;
+        puestas.Add(r);
+        Boton b = Nuevo(30 + (n % 2) * 182, 125 + (n / 2) * 66, 176, 54, r.Width + " × " + r.Height);
+        b.Lista = true;
+        Rectangle nat = Screen.PrimaryScreen.Bounds;
+        int extra = (int)Math.Round(((double)nat.Width / nat.Height * r.Height / r.Width - 1) * 100);
+        b.Sub = extra > 1 ? "+" + extra + "% de ancho" : "no ensancha";
+        b.Click = delegate { Elegir(r); };
+        maximo = Math.Max(0, (puestas.Count + 1) / 2 * 66 - 6 - vista.Height);
+    }
+
+    void Elegir(Size r)
+    {
+        if (activo) { estado = "Desactiva antes de cambiar."; return; }
+        elegida = r;
+        int i = puestas.IndexOf(r);
+        foreach (Boton o in botones) if (o.Lista) o.Elegido = o.Texto == r.Width + " × " + r.Height;
+        destino = Math.Max(0, Math.Min(maximo, i / 2 * 66 - 66));
+        estado = "Elegida: " + r.Width + " × " + r.Height;
+    }
+
+    void Enfocar(Boton b)
+    {
+        foco = b;
+        cAncho.Elegido = b == cAncho;
+        cAlto.Elegido = b == cAlto;
+        int n;
+        if (!int.TryParse(b.Texto, out n)) b.Texto = "";
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        if (e.KeyChar == (char)13) { Personalizada(); return; }
+        if (foco == null) return;
+        int n;
+        if (!int.TryParse(foco.Texto, out n)) foco.Texto = "";
+        if (char.IsDigit(e.KeyChar) && foco.Texto.Length < 4) foco.Texto += e.KeyChar;
+        else if (e.KeyChar == (char)8 && foco.Texto.Length > 0) foco.Texto = foco.Texto.Substring(0, foco.Texto.Length - 1);
+    }
+
+    void Personalizada()
+    {
+        if (activo) { estado = "Desactiva antes de cambiar."; return; }
+        int an, al;
+        if (!int.TryParse(cAncho.Texto, out an) || !int.TryParse(cAlto.Texto, out al) || an < 640 || al < 480)
+        {
+            estado = "Escribe ancho y alto (mínimo 640 × 480).";
+            return;
+        }
+        DEVMODE m = NuevoModo();
+        m.dmPelsWidth = an;
+        m.dmPelsHeight = al;
+        m.dmFields = 0x80000 | 0x100000;
+        if (ChangeDisplaySettingsEx(null, ref m, IntPtr.Zero, CDS_TEST, IntPtr.Zero) != 0)
+        {
+            estado = "Windows no la admite. Créala antes en el panel de Intel.";
+            return;
+        }
+        Size r = new Size(an, al);
+        if (!puestas.Contains(r)) Anadir(r);
+        Elegir(r);
+    }
+
     protected override void Dibujar(Graphics g, float w, float h)
     {
         Texto(g, "Rivalslution", 30, true, new RectangleF(0, 48, w, 42), 255);
         Texto(g, "Resolución estirada para Rivals", 13, false, new RectangleF(0, 90, w, 22), 180);
-        Vidrio(g, new RectangleF(30, 420, w - 60, 46), 18, 18);
+        Vidrio(g, new RectangleF(30, 458, w - 60, 46), 18, 18);
         float pulso = activo ? (float)(Math.Sin(t * 4) + 1) / 2 : 0;
         using (SolidBrush b = new SolidBrush(activo ? Color.FromArgb(90, 255, 160) : Color.Gray))
-            g.FillEllipse(b, 42 - pulso * 2, 438 - pulso * 2, 10 + pulso * 4, 10 + pulso * 4);
-        Texto(g, estado, 12, false, new RectangleF(58, 420, w - 92, 46), 230);
-        Texto(g, "Emergencia: Ctrl + Alt + R", 11, false, new RectangleF(0, 472, w, 20), 130);
+            g.FillEllipse(b, 42 - pulso * 2, 476 - pulso * 2, 10 + pulso * 4, 10 + pulso * 4);
+        Texto(g, estado, 12, false, new RectangleF(58, 458, w - 92, 46), 230);
+        Texto(g, "×", 16, true, new RectangleF(150, 334, 26, 42), 200);
+        Texto(g, "Emergencia: Ctrl + Alt + R", 11, false, new RectangleF(0, 510, w, 20), 130);
     }
 
     bool RobloxDelante()
